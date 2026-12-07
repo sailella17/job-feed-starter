@@ -12,7 +12,14 @@
   * { box-sizing:border-box; }
   body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
   header { position:sticky; top:0; z-index:1; background:var(--bg); padding:12px 16px 8px; border-bottom:1px solid var(--line); }
-  h1 { font-size:20px; margin:0 0 10px; }
+  h1 { font-size:20px; margin:0; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 10px; }
+  /* "Freshers only" toggle, top right: pressed = fresher jobs only, not pressed = all jobs */
+  .toggle { flex:none; display:flex; align-items:center; gap:6px; font:inherit; font-size:14px; padding:7px 14px; min-height:36px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; transition:background-color .15s, color .15s, border-color .15s; }
+  .toggle::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--muted); transition:background-color .15s; }
+  .toggle[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .toggle[aria-pressed="true"]::before { background:#fff; }
+  .toggle:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .search { width:100%; font:inherit; padding:11px 14px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); }
   .search:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .bar { display:flex; gap:8px; }
@@ -72,7 +79,10 @@
 </head>
 <body>
 <header>
-  <h1>Fresher jobs</h1>
+  <div class="top">
+    <h1>Jobs</h1>
+    <button id="fresherBtn" class="toggle" type="button" aria-pressed="true">Freshers only</button>
+  </div>
   <label for="q" style="position:absolute;left:-9999px">Search by role, company or city</label>
   <div class="bar">
     <input id="q" class="search" type="search" placeholder="Search role, company, city or experience" autocomplete="off">
@@ -237,6 +247,22 @@ $("clearBtn").onclick = () => {
 };
 document.addEventListener("keydown", e => { if (e.key === "Escape") togglePanel(false); });
 
+// "Freshers only" button. On by default, so the page opens as the fresher feed the task asks for.
+let freshersOnly = true;
+const FEEDS = {};
+function useFeed() {
+  feed = freshersOnly ? FEEDS.fresher : FEEDS.all;
+  const cityAll = {}, levelSet = new Set();   // option lists, fixed order: cities by most jobs, experience low to high
+  feed.forEach(j => { cityAll[j.city] = (cityAll[j.city] || 0) + 1; levelSet.add(j.level); });
+  CITIES = Object.keys(cityAll).sort((a, b) => cityAll[b] - cityAll[a] || a.localeCompare(b));
+  LEVELS = [...levelSet].sort(byYears);
+  if (level && !LEVELS.includes(level)) level = "";   // the chosen experience isn't in this list
+  if (city && !CITIES.includes(city)) city = "";
+  lastQ = null;                                        // search again over the new list
+  $("fresherBtn").setAttribute("aria-pressed", String(freshersOnly));
+}
+$("fresherBtn").onclick = () => { freshersOnly = !freshersOnly; useFeed(); render(); window.scrollTo(0, 0); };
+
 let rows = [], shown = 0;
 function render() {
   const jobs = found($("q").value.trim().toLowerCase());
@@ -350,16 +376,16 @@ fetch("data/jobs.json")
       (CITY_SPELLINGS[c] ||= new Set([c.toLowerCase()])).add(s); });
     for (const c in CITY_SPELLINGS) CITY_SPELLINGS[c] = [...CITY_SPELLINGS[c]];
     // Work done once per job, so searching never repeats it: experience label and lowercase search text.
-    feed = fresherFeed(jobs).map(j => {
-      const lvl = levelOf(j.experience);
-      return { ...j, level: lvl, text: dash([j.title, j.company, j.city, lvl, j.experience].join("\n").toLowerCase()) };
-    });
-    // Option lists, fixed order: cities by most jobs, experience low to high.
-    const cityAll = {}, levelSet = new Set();
-    feed.forEach(j => { cityAll[j.city] = (cityAll[j.city] || 0) + 1; levelSet.add(j.level); });
-    CITIES = Object.keys(cityAll).sort((a, b) => cityAll[b] - cityAll[a] || a.localeCompare(b));
-    LEVELS = [...levelSet].sort(byYears);
-    byId = new Map(feed.map(j => [j.id, j]));   // find a job by id in one step for the job page
+    const enrich = j => { const lvl = levelOf(j.experience);
+      return { ...j, level: lvl, text: dash([j.title, j.company, j.city, lvl, j.experience].join("\n").toLowerCase()) }; };
+    const newest = (a, b) => (b.posted_on || "").localeCompare(a.posted_on || "");
+    FEEDS.fresher = fresherFeed(jobs).map(enrich);
+    // All jobs: fresher posts go first in the dedupe, so where a job has a fresher and a senior copy the
+    // fresher one is kept. Turning "Freshers only" off therefore only adds jobs; the fresher ones stay the same.
+    FEEDS.all = dedupe([...jobs.filter(isFresher), ...jobs.filter(j => !isFresher(j))])
+      .map(j => enrich({ ...j, city: normalizeCity(j.city) })).sort(newest);
+    byId = new Map(FEEDS.all.map(j => [j.id, j]));   // any job by id, for the job page
+    useFeed();
     render();
     if (location.hash) route();                 // a shared #job/<id> link opens straight on that job
   })
