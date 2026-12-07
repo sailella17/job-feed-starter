@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fresher Jobs</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1a1d23; --muted:#5f6672; --line:#e3e6eb; --accent:#2457d6; --accent-soft:#e8eefc; --green:#127a3e; --green-soft:#e3f4ea; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111317; --card:#1b1e24; --text:#eceef2; --muted:#9aa1ad; --line:#2b2f37; --accent:#7ea2ff; --accent-soft:#1f2a45; --green:#6fd39a; --green-soft:#16301f; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:1; background:var(--bg); padding:12px 16px 8px; border-bottom:1px solid var(--line); }
+  h1 { font-size:20px; margin:0 0 10px; }
+  .search { width:100%; font:inherit; padding:11px 14px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); }
+  .search:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .bar { display:flex; gap:8px; }
+  .bar .search { flex:1; min-width:0; }
+  .filter-btn { position:relative; flex:none; width:46px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); cursor:pointer; display:grid; place-items:center; }
+  .filter-btn[aria-expanded="true"] { border-color:var(--accent); color:var(--accent); }
+  .filter-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .badge { position:absolute; top:-6px; right:-6px; min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:var(--accent); color:#fff; font-size:12px; line-height:20px; text-align:center; }
+  /* Open/close: rows 0fr -> 1fr animates to the panel's real height, so the job list below glides too. */
+  .panel { display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows .26s ease, opacity .2s ease, visibility 0s .26s; }
+  .panel.open { grid-template-rows:1fr; opacity:1; visibility:visible; transition:grid-template-rows .26s ease, opacity .2s ease; }
+  .panel > div { overflow:hidden; min-height:0; }
+  .panel > div > div { padding:12px 0 4px; }
+  .chip { transition:background-color .15s, border-color .15s, color .15s, opacity .15s; }
+  .chip:disabled { opacity:.4; cursor:default; }
+  .panel-actions button:active, .chip:active:not(:disabled) { transform:scale(.97); }
+  @media (prefers-reduced-motion: reduce) { .panel, .panel.open, .chip { transition:none; } }
+  .panel h2 { font-size:14px; color:var(--muted); font-weight:600; margin:4px 0 8px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .panel-actions { display:flex; gap:8px; }
+  .panel-actions button { flex:1; font:inherit; font-size:15px; padding:10px; border-radius:12px; cursor:pointer; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  .panel-actions .primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .chip { flex:none; font:inherit; font-size:14px; padding:6px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; min-height:36px; }
+  .chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .list-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 16px 0; }
+  .count { font-size:14px; color:var(--muted); margin:0; }
+  .sort-btn { flex:none; font:inherit; font-size:14px; padding:6px 12px; min-height:36px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; transition:background-color .15s; }
+  .sort-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  main { max-width:720px; margin:0 auto; padding-bottom:24px; }
+  ul { list-style:none; margin:0; padding:8px 16px; display:grid; gap:10px; }
+  li { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .title { font-weight:600; margin:0; }
+  .meta { color:var(--muted); font-size:14px; margin:2px 0 10px; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .tag { font-size:13px; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
+  .date { font-size:13px; color:var(--muted); }
+  .apply { margin-left:auto; font-size:14px; font-weight:600; color:var(--accent); text-decoration:none; padding:6px 12px; border-radius:10px; background:var(--accent-soft); }
+  .more { display:block; margin:4px auto 0; font:inherit; font-size:15px; padding:10px 18px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--accent); cursor:pointer; }
+  .empty { text-align:center; color:var(--muted); padding:40px 16px; }
+  /* Job page: a separate full screen. The list stays in memory, so Back returns to the same spot and filters. */
+  .job-page { max-width:720px; margin:0 auto; min-height:100vh; }
+  .job-bar { position:sticky; top:0; z-index:1; background:var(--bg); border-bottom:1px solid var(--line); padding:10px 8px; }
+  .back { font:inherit; font-size:16px; font-weight:600; color:var(--accent); background:none; border:none; padding:8px 10px; border-radius:10px; cursor:pointer; min-height:44px; }
+  .back:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .job-body { padding:18px 16px 32px; animation:page-in .22s ease-out; }
+  @keyframes page-in { from { opacity:0; transform:translateX(16px); } to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion: reduce) { .job-body { animation:none; } }
+  .job-body h2 { font-size:22px; margin:0 0 4px; }
+  .job-body .sub { color:var(--muted); margin:0 0 18px; }
+  .job-body dl { display:grid; grid-template-columns:auto 1fr; gap:10px 16px; margin:0 0 18px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .job-body dt { color:var(--muted); }
+  .job-body dd { margin:0; overflow-wrap:anywhere; }
+  .job-body .note { font-size:14px; color:var(--muted); background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:0; }
+  @media (min-width:720px) { header { padding:16px calc(50% - 344px) 8px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fresher jobs</h1>
+  <label for="q" style="position:absolute;left:-9999px">Search by role, company or city</label>
+  <div class="bar">
+    <input id="q" class="search" type="search" placeholder="Search role, company, city or experience" autocomplete="off">
+    <button id="filterBtn" class="filter-btn" type="button" aria-expanded="false" aria-controls="panel" aria-label="Filters">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      <span id="badge" class="badge" hidden></span>
+    </button>
+  </div>
+  <div id="panel" class="panel"><div><div>
+    <h2>City</h2>
+    <div id="cities" class="chips" role="group" aria-label="Filter by city"></div>
+    <h2>Experience</h2>
+    <div id="levels" class="chips" role="group" aria-label="Filter by experience"></div>
+    <div class="panel-actions">
+      <button id="clearBtn" type="button">Clear</button>
+      <button id="doneBtn" type="button" class="primary">Show jobs</button>
+    </div>
+  </div></div></div>
+</header>
+<main>
+  <div class="list-head">
+    <p id="count" class="count" aria-live="polite">Loading jobs…</p>
+    <button id="sortBtn" class="sort-btn" type="button" aria-label="Change sort order">↓ Newest first</button>
+  </div>
+  <ul id="list"></ul>
+  <button id="more" class="more" type="button" hidden>Show more</button>
+</main>
+<section id="jobPage" class="job-page" hidden aria-labelledby="jTitle">
+  <div class="job-bar"><button id="backBtn" class="back" type="button">← Back to jobs</button></div>
+  <div class="job-body">
+    <h2 id="jTitle" tabindex="-1"></h2>
+    <p id="jSub" class="sub"></p>
+    <dl id="jList"></dl>
+    <p id="jNote" class="note">The apply link in this data is a sample address (jobs.example.com), so it can't open yet. These are the job details.</p>
+  </div>
+</section>
+<script>
+// Same cleaning rules as jobfeed/feed.py (fresher_feed): city aliases, lowest year, filter then dedupe, newest first.
+const CITY_ALIASES = { bangalore: "Bengaluru", gurgaon: "Gurugram", delhi: "New Delhi", "navi mumbai": "Mumbai" };
+const titleCase = s => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+const normalizeCity = c => { c = (c || "").trim(); return CITY_ALIASES[c.toLowerCase()] || titleCase(c); };
+function minYears(e) {
+  e = (e || "").toLowerCase();
+  if (e.includes("fresher") || e.includes("intern")) return 0;
+  const nums = e.match(/\d+/g);
+  return nums ? Math.min(...nums.map(Number)) : null;
+}
+const isFresher = j => { const y = minYears(j.experience); return y !== null && y <= 1; };
+function dedupe(jobs) {
+  const seen = new Set();
+  return jobs.filter(j => {
+    const k = [(j.company || "").trim().toLowerCase(), (j.title || "").trim().toLowerCase(), normalizeCity(j.city).toLowerCase()].join("|");
+    return seen.has(k) ? false : seen.add(k);
+  });
+}
+const fresherFeed = jobs => dedupe(jobs.filter(isFresher)).map(j => ({ ...j, city: normalizeCity(j.city) }))
+  .sort((a, b) => (b.posted_on || "").localeCompare(a.posted_on || ""));
+
+const $ = id => document.getElementById(id);
+let feed = [], city = "", level = "";
+const sort = { newestFirst: true };   // kept in an object: a plain variable here hit a JS-engine optimizer bug in Node 16
+let CITIES = [], LEVELS = [];        // filter options, worked out once from the data
+const CITY_SPELLINGS = {};           // every spelling the data uses per city: Bengaluru -> ["bengaluru", "bangalore"]
+const PAGE = 30;                     // cards drawn at a time; more load as you scroll
+const fmtDate = d => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+// Experience is cleaned with regex, so spellings of the same thing become one option:
+// "Fresher" / "Freshers welcome" -> Fresher, "0-1 years" / "0 to 1 year" -> 0–1 yrs, "Internship" -> Internship.
+// Ranges are read from the text, so a new value like "2-4 years" gets its own option without code changes.
+function levelOf(experience) {
+  const e = (experience || "").toLowerCase();
+  if (/intern/.test(e)) return "Internship";
+  if (/fresher/.test(e)) return "Fresher";
+  const n = e.match(/\d+/g);
+  if (!n) return experience || "Other";
+  return n.length > 1 ? `${n[0]}–${n[1]} yrs` : `${n[0]}+ yrs`;
+}
+// Experience in series, low to high: Internship, Fresher, then ranges by (min, max) years: 0–1, 0–2, 1–3...
+const LEVEL_RANK = { Internship: [-2, -2], Fresher: [-1, -1] };
+const yearsOf = label => LEVEL_RANK[label] || (label.match(/\d+/g) || [99, 99]).map(Number).concat(99).slice(0, 2);
+const byYears = (a, b) => { const [x, y] = [yearsOf(a), yearsOf(b)]; return x[0] - y[0] || x[1] - y[1]; };
+
+// Similarity between two short words (same idea as Python's difflib ratio): 2 × matching letters / total letters.
+function common(a, b) {
+  let best = 0, ai = 0, bi = 0;
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) {
+    let k = 0; while (a[i + k] && a[i + k] === b[j + k]) k++;
+    if (k > best) { best = k; ai = i; bi = j; }
+  }
+  return best && best + common(a.slice(0, ai), b.slice(0, bi)) + common(a.slice(ai + best), b.slice(bi + best));
+}
+const similarity = (a, b) => (2 * common(a, b)) / (a.length + b.length) || 0;
+const FUZZY = 0.6; // a typed word 60%+ similar to any city spelling counts as that city ("hyderbad", "banglore")
+
+// Which cities a typed word means: alias ("bangalore"), part of the name ("delhi") or a close typo.
+// Depends only on the word, not on the job, so it runs once per word over the few cities: not once per job.
+// Fuzzy only for single words of 4+ letters, never a whole phrase like "hyderbad analyst".
+function citiesFor(w) {
+  const alias = normalizeCity(w);
+  return new Set(CITIES.filter(c => c === alias || c.toLowerCase().includes(w) ||
+    (w.length >= 4 && !/\s/.test(w) && CITY_SPELLINGS[c].some(s => similarity(w, s) >= FUZZY))));
+}
+const dash = s => s.replace(/–/g, "-");
+
+// Search: the whole text is tried first (so "navi mumbai", "data analyst", "0 to 1" work as phrases),
+// otherwise every word must match (so "hyderabad analyst" works). A word matches a job if it is inside the
+// job's search text (role, company, city, experience) or names the job's city.
+function searcher(q) {
+  if (!q) return () => true;
+  const parts = [q, ...new Set(q.split(/\s+/))].map(w => ({ w: dash(w), cities: citiesFor(w) }));
+  const hit = (j, p) => j.text.includes(p.w) || p.cities.has(j.city);
+  const [whole, ...words] = parts;
+  return j => hit(j, whole) || words.every(p => hit(j, p));
+}
+
+// The search result is kept, so tapping a city/experience or the sort button does not search again.
+let lastQ = null, lastFound = [];
+function found(q) {
+  if (q !== lastQ) { const ok = searcher(q); lastFound = feed.filter(ok); lastQ = q; }
+  return lastFound;
+}
+
+// One group of options. Buttons are made once and then only updated (count, selected, dimmed),
+// so nothing moves: colours just fade. Options with 0 matches are dimmed, not hidden.
+function renderTabs(el, names, counts, total, chosen, pick) {
+  const opts = [["", "All", total], ...names.map(n => [n, n, counts[n] || 0])];
+  if ($(el).children.length !== opts.length) $(el).replaceChildren(...opts.map(() => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.type = "button";
+    return b;
+  }));
+  opts.forEach(([value, label, n], i) => {
+    const b = $(el).children[i];
+    b.textContent = `${label} · ${n}`;
+    b.disabled = !n && value !== chosen;
+    b.setAttribute("aria-pressed", String(value === chosen));
+    b.onclick = () => { pick(value === chosen ? "" : value); render(); }; // tap the chosen option again to unselect it
+  });
+}
+
+// Filter button opens/closes the panel (CSS does the animation); the badge shows how many filters are on.
+let isOpen = false;
+function togglePanel(open) {
+  isOpen = open;
+  openedAt = window.scrollY;
+  $("panel").classList.toggle("open", open);
+  $("filterBtn").setAttribute("aria-expanded", String(open));
+}
+// Scrolling the page closes the panel (reopen with the filter icon). A small move (< 30px) is ignored,
+// and so is the page's own scroll-to-top after "Clear".
+let openedAt = 0, ignoreScrollUntil = 0;
+window.addEventListener("scroll", () => {
+  if (isOpen && Date.now() > ignoreScrollUntil && Math.abs(window.scrollY - openedAt) > 30) togglePanel(false);
+}, { passive: true });
+$("filterBtn").onclick = () => togglePanel(!isOpen);
+$("doneBtn").onclick = () => togglePanel(false);
+$("sortBtn").onclick = () => { sort.newestFirst = !sort.newestFirst; render(); };
+$("clearBtn").onclick = () => {
+  city = ""; level = ""; render();
+  ignoreScrollUntil = Date.now() + 800; openedAt = 0; // keep the panel open while we scroll to the top
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape") togglePanel(false); });
+
+let rows = [], shown = 0;
+function render() {
+  const jobs = found($("q").value.trim().toLowerCase());
+  // One pass: the result list plus both sets of option counts.
+  // City counts follow the chosen experience; experience counts follow the chosen city.
+  const cityCounts = {}, levelCounts = {};
+  let cityTotal = 0, levelTotal = 0;
+  rows = [];
+  for (const j of jobs) {
+    const okCity = !city || j.city === city, okLevel = !level || j.level === level;
+    if (okLevel) { cityCounts[j.city] = (cityCounts[j.city] || 0) + 1; cityTotal++; }
+    if (okCity) { levelCounts[j.level] = (levelCounts[j.level] || 0) + 1; levelTotal++; }
+    if (okCity && okLevel) rows.push(j);
+  }
+  if (!sort.newestFirst) rows.reverse(); // feed is stored newest first; reverse for oldest first
+  renderTabs("cities", CITIES, cityCounts, cityTotal, city, v => city = v);
+  renderTabs("levels", LEVELS, levelCounts, levelTotal, level, v => level = v);
+
+  const n = rows.length, active = (city ? 1 : 0) + (level ? 1 : 0);
+  $("sortBtn").textContent = sort.newestFirst ? "↓ Newest first" : "↑ Oldest first";
+  $("sortBtn").hidden = n < 2;
+  $("badge").hidden = !active; $("badge").textContent = active;
+  $("doneBtn").textContent = `Show ${n} job${n === 1 ? "" : "s"}`;
+  $("count").textContent = `${n} job${n === 1 ? "" : "s"}${city ? " in " + city : ""}${level ? " · " + level : ""}`;
+  if (!n) { $("list").innerHTML = '<li class="empty">No jobs match. Try another city, experience or search.</li>'; return; }
+  $("list").replaceChildren(); shown = 0;
+  showMore();
+}
+
+// Draw the next PAGE cards. Only what is on screen is built, so 100,000 matches cost the same as 30.
+// Apply links on reserved example domains (example.com, .test, .invalid) can never load, so for those
+// we show the job's details instead. A real link opens the site as normal.
+function isSampleUrl(u) {
+  try { const h = new URL(u).hostname; return /(^|\.)example\.(com|org|net)$/.test(h) || /\.(test|invalid|example|localhost)$/.test(h); }
+  catch { return true; } // broken link: show details too
+}
+// Job page lives at #job/<id>. Using the URL means the phone's back button, the Back button and
+// a shared link all work, and the list page (filters, scroll, loaded cards) is kept as it was.
+let byId = new Map(), listScrollY = 0, cameFromList = false;
+const fullDate = d => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+function openJob(j) {
+  listScrollY = window.scrollY; cameFromList = true;
+  location.hash = "job/" + encodeURIComponent(j.id);
+}
+function showJobPage(j) {
+  $("jTitle").textContent = j ? j.title : "Job not found";
+  $("jSub").textContent = j ? `${j.company} · ${j.city}` : "This job is not in the fresher feed any more.";
+  const rows = j ? [["Company", j.company], ["City", j.city],
+    ["Experience", j.level === j.experience ? j.level : `${j.level} (“${j.experience}”)`],
+    ["Posted", fullDate(j.posted_on)], ["Job ID", j.id], ["Link", j.url]] : [];
+  $("jList").hidden = !j; $("jNote").hidden = !j;
+  $("jList").replaceChildren(...rows.flatMap(([k, v]) => {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v || "—";
+    return [dt, dd];
+  }));
+}
+// Show the list or a job page, depending on the URL.
+function route() {
+  const m = location.hash.match(/^#job\/(.+)$/);
+  const onJob = !!m;
+  if (onJob) togglePanel(false);
+  document.querySelector("header").hidden = onJob;
+  document.querySelector("main").hidden = onJob;
+  $("jobPage").hidden = !onJob;
+  if (onJob) {
+    showJobPage(byId.get(decodeURIComponent(m[1])));
+    window.scrollTo(0, 0);
+    $("jTitle").focus({ preventScroll: true });
+  } else {
+    window.scrollTo(0, listScrollY);              // back to where the user was in the list
+    cameFromList = false;
+  }
+}
+// Back: go back in history if we came from the list (same as the phone's back button), otherwise open the list.
+$("backBtn").onclick = () => { if (cameFromList) history.back(); else location.hash = ""; };
+window.addEventListener("hashchange", route);
+
+function card(j) {
+  const li = document.createElement("li");
+  li.innerHTML = '<p class="title"></p><p class="meta"></p><div class="row"><span class="tag"></span><span class="date"></span><a class="apply" target="_blank" rel="noopener">Apply</a></div>';
+  li.querySelector(".title").textContent = j.title;
+  li.querySelector(".meta").textContent = `${j.company} · ${j.city}`;
+  li.querySelector(".tag").textContent = j.level;
+  li.querySelector(".date").textContent = fmtDate(j.posted_on);
+  li.querySelector(".apply").href = j.url;
+  li.querySelector(".apply").onclick = e => { if (isSampleUrl(j.url)) { e.preventDefault(); openJob(j); } };
+  li.querySelector(".apply").setAttribute("aria-label", `Apply for ${j.title} at ${j.company}`);
+  return li;
+}
+function showMore() {
+  const next = rows.slice(shown, shown + PAGE);
+  shown += next.length;
+  $("list").append(...next.map(card));
+  $("more").hidden = shown >= rows.length;
+  $("more").textContent = `Show more (${rows.length - shown} left)`;
+}
+$("more").onclick = showMore;
+// Load the next cards on their own when the "Show more" button scrolls into view.
+if ("IntersectionObserver" in window)
+  new IntersectionObserver(es => { if (es[0].isIntersecting && shown < rows.length) showMore(); }, { rootMargin: "400px" }).observe($("more"));
+
+// Typing: wait until the user pauses for 150 ms, so we search once per pause, not once per key.
+let timer;
+$("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 150); });
+
+fetch("data/jobs.json")
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(jobs => {
+    jobs.forEach(j => { const c = normalizeCity(j.city), s = (j.city || "").trim().toLowerCase();
+      (CITY_SPELLINGS[c] ||= new Set([c.toLowerCase()])).add(s); });
+    for (const c in CITY_SPELLINGS) CITY_SPELLINGS[c] = [...CITY_SPELLINGS[c]];
+    // Work done once per job, so searching never repeats it: experience label and lowercase search text.
+    feed = fresherFeed(jobs).map(j => {
+      const lvl = levelOf(j.experience);
+      return { ...j, level: lvl, text: dash([j.title, j.company, j.city, lvl, j.experience].join("\n").toLowerCase()) };
+    });
+    // Option lists, fixed order: cities by most jobs, experience low to high.
+    const cityAll = {}, levelSet = new Set();
+    feed.forEach(j => { cityAll[j.city] = (cityAll[j.city] || 0) + 1; levelSet.add(j.level); });
+    CITIES = Object.keys(cityAll).sort((a, b) => cityAll[b] - cityAll[a] || a.localeCompare(b));
+    LEVELS = [...levelSet].sort(byYears);
+    byId = new Map(feed.map(j => [j.id, j]));   // find a job by id in one step for the job page
+    render();
+    if (location.hash) route();                 // a shared #job/<id> link opens straight on that job
+  })
+  .catch(() => { $("count").textContent = "Could not load jobs. Open this page through a web server, not as a file."; });
+</script>
+</body>
+</html>
